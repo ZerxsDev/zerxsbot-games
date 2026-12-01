@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>DINO RUNNER - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #16161d;
+        --paper: #fbfaf6;
+        --accent: #ffc61b;
+        --cyan: #2bb3d1;
+        --pink: #ff5c8a;
+        --muted: #62626d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--paper) radial-gradient(#e9e5d6 1.4px, transparent 1.6px) 0 0 / 22px 22px;
+        color: var(--ink);
+        font-family: Poppins, system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      .wrap {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 12px;
+        display: grid;
+        gap: 10px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      h1 {
+        margin: 0;
+        font:
+          400 26px Audiowide,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+      }
+      .badge {
+        border: 1px solid var(--ink);
+        border-radius: 999px;
+        padding: 2px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--accent);
+      }
+      .who {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        gap: 8px;
+      }
+      .stat {
+        border: 1px solid var(--ink);
+        border-radius: 10px;
+        background: #fff;
+        padding: 6px 10px;
+      }
+      .stat small {
+        display: block;
+        font-size: 11px;
+        color: var(--muted);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .stat b {
+        font-size: 20px;
+      }
+      canvas {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--ink);
+        border-radius: 12px;
+        background: #fff;
+        touch-action: none;
+      }
+      .pad {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 8px;
+      }
+      button,
+      .btn {
+        min-height: 52px;
+        border: 1px solid var(--ink);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--ink);
+        font:
+          600 15px Poppins,
+          system-ui,
+          sans-serif;
+        box-shadow: 2px 2px 0 var(--ink);
+        cursor: pointer;
+        transition:
+          transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      button:active {
+        transform: translate(2px, 2px);
+        box-shadow: none;
+      }
+      button.primary {
+        background: var(--accent);
+      }
+      button:focus-visible {
+        outline: 3px solid var(--cyan);
+        outline-offset: 2px;
+      }
+      .hint {
+        margin: 0;
+        text-align: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .overlay {
+        position: relative;
+      }
+      .overlay .msg {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 10px;
+        text-align: center;
+        background: rgba(251, 250, 246, 0.9);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .overlay .msg[hidden] {
+        display: none;
+      }
+      .msg strong {
+        font:
+          400 24px Audiowide,
+          system-ui,
+          sans-serif;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <h1>DINO RUNNER</h1>
+        <span class="badge">ARCADE</span>
+      </header>
+      <div class="who" id="who"></div>
+      <div class="stats">
+        <div class="stat"><small>Skor</small><b id="score">0</b></div>
+        <div class="stat"><small>Rekor</small><b id="best">0</b></div>
+      </div>
+      <div class="overlay">
+        <canvas id="c" width="640" height="220" aria-label="Area permainan"></canvas>
+        <div class="msg" id="msg">
+          <strong id="msgTitle">DINO RUNNER</strong
+          ><span id="msgText">Lompat dengan ketuk atau spasi. Tahan tombol Merunduk untuk menghindari burung.</span
+          ><button class="primary" id="start" type="button">Mulai</button>
+        </div>
+      </div>
+      <div class="pad">
+        <button id="act" class="primary" type="button">Lompat</button><button id="duck" type="button">Merunduk</button>
+      </div>
+    </main>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const player = (params.get('player') || '').slice(0, 20);
+      document.getElementById('who').textContent = player ? 'Pemain: ' + player : 'Mode latihan';
+      const store = {
+        get(key) {
+          try {
+            return Number(localStorage.getItem('zerxs-' + key)) || 0;
+          } catch (e) {
+            return 0;
+          }
+        },
+        set(key, value) {
+          try {
+            localStorage.setItem('zerxs-' + key, String(value));
+          } catch (e) {
+            /* penyimpanan dimatikan */
+          }
+        },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const canvas = $('c'),
+        ctx = canvas.getContext('2d');
+      const W = 640,
+        H = 220,
+        GROUND = 180;
+      let dino,
+        obstacles,
+        speed,
+        score,
+        running,
+        last,
+        spawnIn,
+        ducking,
+        best = store.get('dino-best');
+      $('best').textContent = best;
+      function reset() {
+        dino = { x: 50, y: GROUND, vy: 0, w: 40, h: 46 };
+        obstacles = [];
+        speed = 6;
+        score = 0;
+        spawnIn = 60;
+        ducking = false;
+        running = false;
+      }
+      function jump() {
+        if (running && dino.y >= GROUND) dino.vy = -12.5;
+      }
+      function spawn() {
+        const bird = score > 250 && Math.random() < 0.3;
+        if (bird) {
+          const high = Math.random() < 0.5;
+          obstacles.push({ type: 'bird', x: W + 20, y: high ? GROUND - 62 : GROUND - 26, w: 38, h: 22 });
+        } else {
+          const n = 1 + Math.floor(Math.random() * 3);
+          obstacles.push({ type: 'cactus', x: W + 20, y: GROUND - 40, w: 16 * n + 4, h: 40, n });
+        }
+        spawnIn = 55 + Math.random() * 55 - speed * 2;
+      }
+      function end() {
+        running = false;
+        const s = Math.floor(score);
+        if (s > best) {
+          best = s;
+          store.set('dino-best', best);
+          $('best').textContent = best;
+        }
+        $('msgTitle').textContent = 'GAME OVER';
+        $('msgText').textContent = 'Skor kamu ' + s + '.';
+        $('start').textContent = 'Main lagi';
+        $('msg').hidden = false;
+      }
+      function hitbox() {
+        const h = ducking && dino.y >= GROUND ? 26 : dino.h;
+        return { x: dino.x + 4, y: dino.y - h + 4, w: dino.w - 8, h: h - 6 };
+      }
+      function tick(now) {
+        const dt = Math.min(2, (now - last) / 16.667);
+        last = now;
+        if (running) {
+          dino.vy += 0.68 * dt;
+          dino.y += dino.vy * dt;
+          if (dino.y > GROUND) {
+            dino.y = GROUND;
+            dino.vy = 0;
+          }
+          if (ducking && dino.y < GROUND) dino.vy += 0.6 * dt;
+          speed = Math.min(15, speed + 0.002 * dt);
+          score += (0.15 * speed * dt) / 6;
+          $('score').textContent = Math.floor(score);
+          spawnIn -= dt;
+          if (spawnIn <= 0) spawn();
+          const box = hitbox();
+          obstacles.forEach((o) => {
+            o.x -= (speed + (o.type === 'bird' ? 1.5 : 0)) * dt;
+            if (box.x < o.x + o.w - 2 && box.x + box.w > o.x + 2 && box.y < o.y + o.h && box.y + box.h > o.y) end();
+          });
+          obstacles = obstacles.filter((o) => o.x > -60);
+        }
+        draw(now);
+        requestAnimationFrame(tick);
+      }
+      function draw(now) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#16161d';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND + 1);
+        ctx.lineTo(W, GROUND + 1);
+        ctx.stroke();
+        ctx.fillStyle = '#c9c4b4';
+        for (let i = 0; i < 14; i++)
+          ctx.fillRect(
+            (((i * 97 - now * speed * 0.06) % (W + 40)) + W + 40) % (W + 40),
+            GROUND + 8 + (i % 3) * 8,
+            14,
+            2,
+          );
+        obstacles.forEach((o) => {
+          if (o.type === 'cactus') {
+            ctx.fillStyle = '#9be3b4';
+            for (let i = 0; i < o.n; i++) {
+              ctx.fillRect(o.x + i * 16, o.y + 4 * (i % 2), 12, o.h - 4 * (i % 2));
+              ctx.strokeRect(o.x + i * 16, o.y + 4 * (i % 2), 12, o.h - 4 * (i % 2));
+            }
+          } else {
+            const flap = Math.floor(now / 140) % 2;
+            ctx.fillStyle = '#ff9db8';
+            ctx.fillRect(o.x, o.y, o.w, o.h);
+            ctx.strokeRect(o.x, o.y, o.w, o.h);
+            ctx.fillRect(o.x + 8, o.y + (flap ? -12 : 20), 18, 12);
+            ctx.strokeRect(o.x + 8, o.y + (flap ? -12 : 20), 18, 12);
+          }
+        });
+        const h = ducking && dino.y >= GROUND ? 26 : dino.h;
+        const w = ducking && dino.y >= GROUND ? 54 : dino.w;
+        ctx.fillStyle = '#ffc61b';
+        ctx.fillRect(dino.x, dino.y - h, w, h);
+        ctx.strokeRect(dino.x, dino.y - h, w, h);
+        ctx.fillStyle = '#16161d';
+        ctx.fillRect(dino.x + w - 12, dino.y - h + 6, 5, 5);
+        if (dino.y >= GROUND) {
+          const step = Math.floor(performance.now() / 110) % 2;
+          ctx.fillRect(dino.x + 6 + step * 14, dino.y, 8, 4);
+        }
+      }
+      function begin() {
+        reset();
+        running = true;
+        $('msg').hidden = true;
+      }
+      $('start').addEventListener('click', begin);
+      $('act').addEventListener('click', jump);
+      canvas.addEventListener('pointerdown', jump);
+      const duck = (on) => {
+        ducking = on;
+      };
+      $('duck').addEventListener('pointerdown', () => duck(true));
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('duck').addEventListener(ev, () => duck(false)));
+      addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          jump();
+        }
+        if (e.key === 'ArrowDown') duck(true);
+      });
+      addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowDown') duck(false);
+      });
+      reset();
+      last = performance.now();
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>

@@ -1,0 +1,62 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "seatTokens": { ".read": false, ".write": false },
+    "claimReq": {
+      "$room": {
+        "$num": {
+          ".read": false,
+          ".write": "auth != null && newData.child('uid').val() === auth.uid && newData.child('t').val() === root.child('seatTokens').child($room).child($num).val()",
+          ".validate": "newData.hasChildren(['uid', 't'])"
+        }
+      }
+    },
+    "private": {
+      "$room": {
+        "$num": {
+          ".read": "auth != null && root.child('rooms').child($room).child('claims').child($num).val() === auth.uid"
+        }
+      }
+    },
+    "reveal": {
+      "$room": {
+        ".read": "auth != null && root.child('rooms').child($room).child('status').val() === 'reveal'"
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": "auth != null && data.child('expiresAt').exists()",
+        "claims": {
+          "$num": {
+            ".write": "auth != null && newData.val() === auth.uid && root.child('claimReq').child($room).child($num).child('uid').val() === auth.uid",
+            ".validate": "newData.isString()"
+          }
+        },
+        "uids": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($room).child('claims').child(newData.val()).val() === auth.uid",
+            ".validate": "newData.isString()"
+          }
+        },
+        "log": {
+          "$id": {
+            ".write": "auth != null && !data.exists() && root.child('rooms').child($room).child('claims').child(newData.child('p').val()).val() === auth.uid",
+            ".validate": "newData.hasChildren(['p', 'a', 'ts']) && newData.child('ts').isNumber()"
+          }
+        },
+        "presence": {
+          "$num": {
+            ".write": "auth != null && root.child('rooms').child($room).child('claims').child($num).val() === auth.uid"
+          }
+        },
+        "shared": {
+          ".write": "auth != null && root.child('rooms').child($room).child('uids').child(auth.uid).exists()"
+        },
+        "status": {
+          ".write": "auth != null && root.child('rooms').child($room).child('uids').child(auth.uid).exists() && newData.isString()"
+        }
+      }
+    }
+  }
+}

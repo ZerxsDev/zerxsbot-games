@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>LUDO - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #16161d;
+        --paper: #fbfaf6;
+        --accent: #ffc61b;
+        --cyan: #2bb3d1;
+        --pink: #ff5c8a;
+        --muted: #62626d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--paper) radial-gradient(#e9e5d6 1.4px, transparent 1.6px) 0 0 / 22px 22px;
+        color: var(--ink);
+        font-family: Poppins, system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-user-select: none;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      .wrap {
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 12px;
+        display: grid;
+        gap: 10px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      h1 {
+        margin: 0;
+        font:
+          400 26px Audiowide,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+      }
+      .badge {
+        border: 1px solid var(--ink);
+        border-radius: 999px;
+        padding: 2px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--accent);
+      }
+      .who {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+        gap: 8px;
+      }
+      .stat {
+        border: 1px solid var(--ink);
+        border-radius: 10px;
+        background: #fff;
+        padding: 6px 10px;
+      }
+      .stat small {
+        display: block;
+        font-size: 11px;
+        color: var(--muted);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .stat b {
+        font-size: 20px;
+      }
+      canvas {
+        width: 100%;
+        display: block;
+        border: 1px solid var(--ink);
+        border-radius: 12px;
+        background: #fff;
+        touch-action: none;
+      }
+      .pad {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        gap: 8px;
+      }
+      button,
+      .btn {
+        min-height: 52px;
+        border: 1px solid var(--ink);
+        border-radius: 10px;
+        background: #fff;
+        color: var(--ink);
+        font:
+          600 15px Poppins,
+          system-ui,
+          sans-serif;
+        box-shadow: 2px 2px 0 var(--ink);
+        cursor: pointer;
+        transition:
+          transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+          box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      button:active {
+        transform: translate(2px, 2px);
+        box-shadow: none;
+      }
+      button.primary {
+        background: var(--accent);
+      }
+      button:focus-visible {
+        outline: 3px solid var(--cyan);
+        outline-offset: 2px;
+      }
+      .hint {
+        margin: 0;
+        text-align: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .overlay {
+        position: relative;
+      }
+      .overlay .msg {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 10px;
+        text-align: center;
+        background: rgba(251, 250, 246, 0.9);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .overlay .msg[hidden] {
+        display: none;
+      }
+      .msg strong {
+        font:
+          400 24px Audiowide,
+          system-ui,
+          sans-serif;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
+      .notice {
+        margin: 0;
+        padding: 10px 12px;
+        border: 1px solid var(--ink);
+        border-radius: 10px;
+        background: #fff;
+        font-size: 14px;
+      }
+      .notice.bad {
+        background: #fde8e8;
+        border-color: #b3202a;
+        color: #b3202a;
+      }
+      .turn {
+        border: 1px solid var(--ink);
+        border-radius: 12px;
+        background: #fff;
+        padding: 12px;
+        display: grid;
+        gap: 6px;
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+      .turn b {
+        font:
+          400 20px Audiowide,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+      }
+      .prompt {
+        border: 2px dashed var(--ink);
+        border-radius: 12px;
+        background: #fff3c4;
+        padding: 14px;
+        font-size: 17px;
+        line-height: 1.45;
+      }
+      .tag {
+        display: inline-block;
+        border: 1px solid var(--ink);
+        border-radius: 999px;
+        padding: 1px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--accent);
+      }
+      .players {
+        display: grid;
+        gap: 6px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .players li {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        border: 1px solid #c9c4b4;
+        border-radius: 10px;
+        background: #fff;
+        padding: 8px 12px;
+      }
+      .players li.on {
+        border-color: var(--ink);
+        background: var(--accent);
+        font-weight: 600;
+      }
+      .players li.me::after {
+        content: ' (kamu)';
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .ludo {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(15, 1fr);
+        border: 2px solid var(--ink);
+        border-radius: 10px;
+        overflow: hidden;
+        background: #fff;
+      }
+      .cell {
+        aspect-ratio: 1;
+        border: 0.5px solid #d9d4c3;
+        position: relative;
+      }
+      .cell.void {
+        background: #fff;
+        border-color: transparent;
+      }
+      .cell.base.red {
+        background: #ffd6d6;
+      }
+      .cell.base.green {
+        background: #d3f0dc;
+      }
+      .cell.base.yellow {
+        background: #fff0b3;
+      }
+      .cell.base.blue {
+        background: #d4e4fb;
+      }
+      .cell.slot::after {
+        content: '';
+        position: absolute;
+        inset: 14%;
+        border-radius: 50%;
+        background: #fff;
+        border: 1px solid var(--ink);
+      }
+      .cell.track {
+        background: #fff;
+      }
+      .cell.start.red,
+      .cell.lane.red,
+      .cell.fin.red {
+        background: #e5383b;
+      }
+      .cell.start.green,
+      .cell.lane.green,
+      .cell.fin.green {
+        background: #2f9e44;
+      }
+      .cell.start.yellow,
+      .cell.lane.yellow,
+      .cell.fin.yellow {
+        background: #f2b705;
+      }
+      .cell.start.blue,
+      .cell.lane.blue,
+      .cell.fin.blue {
+        background: #2b7de9;
+      }
+      .cell.center {
+        background: var(--ink);
+      }
+      .cell.star::after {
+        content: '';
+        position: absolute;
+        inset: 30%;
+        border: 2px solid var(--ink);
+        border-radius: 50%;
+      }
+      .tok {
+        position: absolute;
+        width: calc(100% / 15);
+        aspect-ratio: 1;
+        min-height: 0;
+        padding: 0;
+        border: 2px solid var(--ink);
+        border-radius: 50%;
+        box-shadow: none;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--ink);
+        z-index: 2;
+        transition:
+          left 220ms cubic-bezier(0.16, 1, 0.3, 1),
+          top 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .tok:active {
+        transform: none;
+      }
+      .tok.red {
+        background: #ff8080;
+      }
+      .tok.green {
+        background: #6fd48a;
+      }
+      .tok.yellow {
+        background: #ffd84d;
+      }
+      .tok.blue {
+        background: #7ab3ff;
+      }
+      .tok.can {
+        outline: 3px solid var(--ink);
+        outline-offset: 1px;
+        cursor: pointer;
+        z-index: 3;
+      }
+      .tok:disabled {
+        opacity: 1;
+      }
+      .dice-row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .die {
+        width: 64px;
+        height: 64px;
+        display: grid;
+        place-items: center;
+        border: 2px solid var(--ink);
+        border-radius: 14px;
+        background: #fff;
+        font:
+          400 30px Audiowide,
+          system-ui,
+          sans-serif;
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <h1>LUDO</h1>
+        <span class="badge">KLASIK</span>
+      </header>
+      <div class="who" id="who"></div>
+      <p class="notice bad" id="roomError" role="alert" hidden></p>
+      <div class="turn"><small id="phaseLabel">Menyiapkan room...</small><b id="turnName">-</b></div>
+      <div class="ludo" id="board" aria-label="Papan Ludo"></div>
+      <div class="dice-row">
+        <div class="die" id="die" aria-live="polite">-</div>
+        <button class="primary" id="roll" type="button" hidden>Lempar dadu</button>
+      </div>
+      <p class="hint" id="note" role="status" aria-live="polite"></p>
+      <ul class="players" id="players"></ul>
+    </main>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="lib/room.js"></script>
+    <script src="lib/core.js"></script>
+    <script src="lib/ludo-engine.js"></script>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const player = (params.get('player') || '').slice(0, 20);
+      document.getElementById('who').textContent = player ? 'Pemain: ' + player : 'Mode latihan';
+      const store = {
+        get(key) {
+          try {
+            return Number(localStorage.getItem('zerxs-' + key)) || 0;
+          } catch (e) {
+            return 0;
+          }
+        },
+        set(key, value) {
+          try {
+            localStorage.setItem('zerxs-' + key, String(value));
+          } catch (e) {
+            /* penyimpanan dimatikan */
+          }
+        },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (t) => String(t);
+      function listPlayers(state, active, extra) {
+        const ul = $('players');
+        ul.replaceChildren();
+        Room.players.forEach((p, i) => {
+          const li = document.createElement('li');
+          li.className = (i === active ? 'on ' : '') + (i === Room.mySeat ? 'me' : '');
+          const name = document.createElement('span');
+          name.textContent = p.name;
+          const info = document.createElement('span');
+          info.textContent = extra ? extra(i) : '';
+          li.append(name, info);
+          ul.append(li);
+        });
+      }
+      async function boot(engine, render) {
+        try {
+          await Room.connect();
+        } catch (e) {
+          Room.showError(e.message);
+          return;
+        }
+        $('who').textContent =
+          'Kamu: ' + Room.players[Room.mySeat].name + ' | Kursi ' + (Room.mySeat + 1) + ' dari ' + Room.players.length;
+        const min = engine.min || 2,
+          max = engine.max || 8;
+        if (Room.players.length < min || Room.players.length > max) {
+          Room.showError('Game ini butuh ' + min + '-' + max + ' pemain.');
+          return;
+        }
+        Room.onLog((log) => render(ZG.core.run(engine, Room.players, log)));
+      }
+      const rnd = () => Math.random();
+      const rint = () => Math.floor(Math.random() * 1000000);
+
+      const L = ZG.ludo;
+      const NAMES = ['Merah', 'Hijau', 'Kuning', 'Biru'];
+      let state = null,
+        built = false;
+      function build() {
+        const board = $('board');
+        const kind = {};
+        const put = (x, y, v) => {
+          kind[x + ',' + y] = v;
+        };
+        const quad = [
+          [0, 0, 'red'],
+          [9, 0, 'green'],
+          [9, 9, 'yellow'],
+          [0, 9, 'blue'],
+        ];
+        quad.forEach(([qx, qy, c]) => {
+          for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) put(qx + x, qy + y, 'base ' + c);
+        });
+        L.TRACK.forEach(([x, y], i) =>
+          put(x, y, 'track' + (i % 13 === 0 ? ' start ' + L.COLORS[i / 13] : '') + (i % 13 === 8 ? ' star' : '')),
+        );
+        Object.entries(L.HOME_LANE).forEach(([c, cells]) => cells.forEach(([x, y]) => put(x, y, 'lane ' + c)));
+        Object.entries(L.FINISH).forEach(([c, [x, y]]) => put(x, y, 'fin ' + c));
+        put(7, 7, 'center');
+        Object.values(L.BASE).forEach((cells) =>
+          cells.forEach(([x, y]) => {
+            kind[x + ',' + y] += ' slot';
+          }),
+        );
+        for (let y = 0; y < 15; y++)
+          for (let x = 0; x < 15; x++) {
+            const d = document.createElement('div');
+            d.className = 'cell ' + (kind[x + ',' + y] || 'void');
+            board.append(d);
+          }
+        built = true;
+      }
+      function tokensLayer(s) {
+        document.querySelectorAll('.tok').forEach((t) => t.remove());
+        const stack = {};
+        s.tokens.forEach((row, seat) =>
+          row.forEach((rel, k) => {
+            const color = s.colors[seat];
+            const [x, y] = L.cellOf(color, rel, k);
+            const key = x + ',' + y;
+            stack[key] = (stack[key] || 0) + 1;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'tok ' + L.COLORS[color];
+            const off = (stack[key] - 1) * 3;
+            b.style.left = 'calc(' + (x * 100) / 15 + '% + ' + off + 'px)';
+            b.style.top = 'calc(' + (y * 100) / 15 + '% + ' + off + 'px)';
+            b.setAttribute('aria-label', NAMES[color] + ' bidak ' + (k + 1));
+            b.textContent = String(k + 1);
+            const can = s.phase === 'move' && seat === Room.mySeat && s.turn === Room.mySeat && s.movable.includes(k);
+            if (can) {
+              b.classList.add('can');
+              b.addEventListener('click', () => Room.send({ t: 'move', k }));
+            } else b.disabled = true;
+            $('board').append(b);
+          }),
+        );
+      }
+      function render(s) {
+        state = s;
+        if (!built) build();
+        tokensLayer(s);
+        const mine = s.turn === Room.mySeat;
+        if (s.phase === 'over') {
+          $('phaseLabel').textContent = 'Permainan selesai';
+          $('turnName').textContent = (s.winner === Room.mySeat ? 'Kamu' : Room.players[s.winner].name) + ' menang';
+        } else {
+          $('phaseLabel').textContent = 'Warna ' + NAMES[s.colors[s.turn]];
+          $('turnName').textContent = mine
+            ? s.phase === 'roll'
+              ? 'Giliran kamu: lempar dadu'
+              : 'Pilih bidak yang jalan'
+            : 'Giliran ' + Room.players[s.turn].name;
+        }
+        $('die').textContent = s.dice === null ? '-' : String(s.dice);
+        $('roll').hidden = !(mine && s.phase === 'roll');
+        $('note').textContent = s.note;
+        listPlayers(
+          s,
+          s.phase === 'over' ? -1 : s.turn,
+          (i) => NAMES[s.colors[i]] + ', ' + s.tokens[i].filter((r) => r === 56).length + ' sampai',
+        );
+      }
+      $('roll').addEventListener('click', () => Room.send({ t: 'roll', v: 1 + Math.floor(rnd() * 6) }));
+      boot(L.engine, render);
+    </script>
+  </body>
+</html>
