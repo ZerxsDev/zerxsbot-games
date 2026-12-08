@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Catur - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .board {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        width: min(100%, 520px);
+        margin: 0 auto;
+        border: 3px solid var(--ink);
+        border-radius: 10px;
+        overflow: hidden;
+        aspect-ratio: 1;
+        touch-action: manipulation;
+      }
+      .sq {
+        position: relative;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        font-size: clamp(20px, 7.4vw, 38px);
+        cursor: pointer;
+        background: #f1e3c8;
+      }
+      .sq.dark {
+        background: #b98b62;
+      }
+      .sq.sel {
+        outline: 4px solid var(--info);
+        outline-offset: -4px;
+      }
+      .sq.last {
+        box-shadow: inset 0 0 0 100px rgba(245, 179, 1, 0.45);
+      }
+      .sq.chk {
+        box-shadow: inset 0 0 0 100px rgba(217, 45, 32, 0.5);
+      }
+      .sq.hint::after {
+        content: '';
+        width: 28%;
+        height: 28%;
+        border-radius: 50%;
+        background: rgba(27, 27, 34, 0.45);
+        position: absolute;
+      }
+      .sq.hint.cap::after {
+        width: 86%;
+        height: 86%;
+        background: transparent;
+        border: 4px solid rgba(27, 27, 34, 0.45);
+      }
+      .pw {
+        color: #fff;
+        text-shadow:
+          -1.5px -1.5px 0 #1b1b22,
+          1.5px -1.5px 0 #1b1b22,
+          -1.5px 1.5px 0 #1b1b22,
+          1.5px 1.5px 0 #1b1b22;
+      }
+      .pb {
+        color: #1b1b22;
+      }
+      .coord {
+        position: absolute;
+        left: 3px;
+        top: 1px;
+        font:
+          700 10px Poppins,
+          sans-serif;
+        color: rgba(27, 27, 34, 0.7);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script src="lib/chess-engine.js"></script>
+    <script>
+      const ICON = {
+        P: 'chess-pawn',
+        N: 'chess-knight',
+        B: 'chess-bishop',
+        R: 'chess-rook',
+        Q: 'chess-queen',
+        K: 'chess-king',
+      };
+      let selected = -1;
+      let pendingPromo = null;
+      ZG.start({
+        game: 'catur',
+        title: 'Catur',
+        init: () => ({ fen: Chess.START_FEN, last: null, result: '', moves: 0 }),
+        render(ctx) {
+          const { el, icon } = ZG;
+          const d = ctx.data;
+          const st = Chess.fromFen(d.fen);
+          const myColor = ctx.slot === 'p1' ? 'w' : 'b';
+          const flip = myColor === 'b';
+          const status = d.result ? 'over' : Chess.status(st);
+          const myTurn = st.turn === myColor && !d.result;
+          const legal = Chess.legalMoves(st);
+          const moves = selected >= 0 ? legal.filter((m) => m.from === selected) : [];
+          const kingSq = st.board.indexOf(st.turn === 'w' ? 'K' : 'k');
+
+          const commit = (m) => {
+            const next = Chess.apply(st, m);
+            const ns = Chess.status(next);
+            const result =
+              ns === 'checkmate'
+                ? `${myColor === 'w' ? 'Putih' : 'Hitam'} menang dengan skakmat`
+                : ns === 'stalemate'
+                  ? 'Remis (stalemate)'
+                  : ns === 'draw'
+                    ? 'Remis'
+                    : '';
+            selected = -1;
+            pendingPromo = null;
+            ctx.txAll((cur) => {
+              if (cur === null) return null;
+              if (cur.fen !== d.fen || cur.result) return undefined;
+              return {
+                ...cur,
+                fen: Chess.toFen(next),
+                last: { from: m.from, to: m.to },
+                result,
+                moves: (cur.moves || 0) + 1,
+                winner: result.includes('menang') ? ctx.slot : '',
+              };
+            });
+          };
+          const rerender = () => ctx.opts.render(ctx);
+          const clickSq = (i) => {
+            if (!myTurn) return undefined;
+            const target = moves.filter((m) => m.to === i);
+            if (target.length) {
+              if (target.length > 1) {
+                pendingPromo = target;
+                return rerender();
+              }
+              return commit(target[0]);
+            }
+            const p = st.board[i];
+            selected = p && Chess.colorOf(p) === myColor ? i : -1;
+            return rerender();
+          };
+
+          const board = el('div', { class: 'board', role: 'grid', 'aria-label': 'Papan catur' });
+          for (let k = 0; k < 64; k += 1) {
+            const i = flip ? 63 - k : k;
+            const r = Math.floor(i / 8);
+            const f = i % 8;
+            const p = st.board[i];
+            const cls = ['sq'];
+            if ((r + f) % 2) cls.push('dark');
+            if (i === selected) cls.push('sel');
+            if (d.last && (d.last.from === i || d.last.to === i)) cls.push('last');
+            if (i === kingSq && (status === 'check' || status === 'checkmate')) cls.push('chk');
+            const mv = moves.find((m) => m.to === i);
+            if (mv) cls.push('hint', mv.capture ? 'cap' : 'x');
+            const label = p
+              ? `${Chess.colorOf(p) === 'w' ? 'putih' : 'hitam'} ${ICON[p.toUpperCase()].replace('chess-', '')} di ${Chess.sqName(i)}`
+              : `kotak ${Chess.sqName(i)}`;
+            board.append(
+              el(
+                'button',
+                {
+                  class: cls.join(' '),
+                  type: 'button',
+                  'aria-label': label,
+                  onclick: () => clickSq(i),
+                },
+                p
+                  ? el('i', {
+                      class: `fa-solid fa-${ICON[p.toUpperCase()]} ${Chess.colorOf(p) === 'w' ? 'pw' : 'pb'}`,
+                      'aria-hidden': 'true',
+                    })
+                  : null,
+                k % 8 === 0 ? el('span', { class: 'coord', text: String(8 - r) }) : null,
+              ),
+            );
+          }
+          const text =
+            d.result ||
+            (status === 'check'
+              ? `Skak! Giliran ${st.turn === 'w' ? 'Putih' : 'Hitam'}`
+              : `Giliran ${st.turn === 'w' ? 'Putih' : 'Hitam'}`);
+          const promo = pendingPromo
+            ? el(
+                'div',
+                { class: 'card row' },
+                el('b', { text: 'Promosi menjadi:' }),
+                ...['Q', 'R', 'B', 'N'].map((t) =>
+                  el(
+                    'button',
+                    {
+                      class: 'btn',
+                      type: 'button',
+                      onclick: () => commit(pendingPromo.find((m) => m.promo === t)),
+                    },
+                    el('i', { class: `fa-solid fa-${ICON[t]}`, 'aria-hidden': 'true' }),
+                  ),
+                ),
+              )
+            : null;
+          const resign = !d.result
+            ? el(
+                'button',
+                {
+                  class: 'btn',
+                  type: 'button',
+                  onclick: () =>
+                    ctx.update({
+                      result: `${myColor === 'w' ? 'Putih' : 'Hitam'} menyerah`,
+                      winner: ctx.slot === 'p1' ? 'p2' : 'p1',
+                    }),
+                },
+                icon('flag'),
+                'Menyerah',
+              )
+            : null;
+          ZG.clear(ctx.root).append(
+            el(
+              'div',
+              { class: 'wrap' },
+              el(
+                'div',
+                { class: 'card' },
+                el(
+                  'div',
+                  { class: 'row between' },
+                  el('h1', { text: 'Catur' }),
+                  el('span', { class: 'badge' }, `Kamu: ${myColor === 'w' ? 'Putih' : 'Hitam'}`),
+                ),
+                el('p', {
+                  class: `status${d.result ? '' : ''}`,
+                  role: 'status',
+                  text: myTurn && !d.result ? `${text} - langkahmu` : text,
+                }),
+              ),
+              board,
+              promo,
+              el('div', { class: 'row' }, resign),
+              el('div', { class: 'card' }, ZG.players(ctx)),
+            ),
+          );
+        },
+      });
+    </script>
+  </body>
+</html>

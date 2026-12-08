@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Pico Park - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script src="lib/platformer.js"></script>
+    <script src="lib/levels.js"></script>
+    <script src="lib/platformer-ui.js"></script>
+    <script>
+      const COLORS = { p1: '#ff5a4f', p2: '#1fae8e', p3: '#f5b301', p4: '#1d7fd6' };
+      ZG.start({
+        game: 'picopark',
+        title: 'Pico Park',
+        realtime: true,
+        init: () => ({ shared: { doorOpen: false, keyBy: '', won: false } }),
+        render(ctx) {
+          const world = Platformer.newWorld(Levels.picopark());
+          world.solidPlayers = true;
+          let ui = null;
+          ui = PlatformerUI({
+            root: ctx.root,
+            world,
+            ctx,
+            colors: COLORS,
+            onEvent: (ev, me) => {
+              if (ev.keyTaken)
+                ctx
+                  .tx('shared/keyBy', (cur) => (cur ? undefined : ctx.slot))
+                  .then((r) => {
+                    if (!r.committed) me.hasKey = false;
+                  });
+              if (ev.doorUnlocked) {
+                me.hasKey = false;
+                ctx.update({ 'shared/doorOpen': true, 'shared/keyBy': null });
+              }
+              if (ev.died && world.sharedKeyBy === ctx.slot && !world.doorOpen)
+                ctx.set('shared/keyBy', null);
+            },
+            hudText: (me, remote, w) => {
+              if (w.won) return 'Kerja sama berhasil! Semua pemain sampai pintu keluar.';
+              const done =
+                (me.finished ? 1 : 0) + Object.values(remote).filter((r) => r.finished).length;
+              const key = w.doorOpen
+                ? 'Pintu terbuka.'
+                : w.sharedKeyBy
+                  ? `Kunci dibawa Pemain ${w.sharedKeyBy.slice(1)}.`
+                  : 'Ambil kunci di platform, bawa ke pintu kuning.';
+              return `${key} Sampai bendera: ${done}/${ctx.slots.length}. Kalian bisa berpijak di kepala teman.`;
+            },
+          });
+          setInterval(() => {
+            const done =
+              (ui.me.finished ? 1 : 0) + Object.values(ui.remote).filter((r) => r.finished).length;
+            if (done >= ctx.slots.length && !world.won) ctx.set('shared/won', true);
+          }, 500);
+        },
+      });
+    </script>
+  </body>
+</html>

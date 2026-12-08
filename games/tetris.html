@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Tetris - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .hud-s {
+        padding: 8px 10px;
+        box-shadow: 2px 2px 0 var(--ink);
+      }
+      .hud-s small {
+        color: var(--muted);
+        font-weight: 700;
+        font-size: 11px;
+      }
+      .hud-s b {
+        display: block;
+        font-size: 18px;
+      }
+      #cv {
+        width: 100%;
+        height: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="card">
+        <div class="row between">
+          <h1>TETRIS</h1>
+          <span class="badge"><i class="fa-solid fa-gamepad"></i> ARCADE</span>
+        </div>
+      </div>
+      <div class="row" style="flex-wrap: nowrap; align-items: flex-start">
+        <div class="card" style="flex: 1 1 auto">
+          <canvas id="cv" width="240" height="480" aria-label="Papan Tetris"></canvas>
+        </div>
+        <div style="display: grid; gap: 8px; width: 112px">
+          <div class="card">
+            <small class="muted">NEXT</small
+            ><canvas id="nx" width="100" height="100" aria-label="Balok berikutnya"></canvas>
+          </div>
+          <div class="card hud-s"><small>SKOR</small><b id="sc">0</b></div>
+          <div class="card hud-s"><small>REKOR</small><b id="bs">0</b></div>
+          <div class="card hud-s"><small>LEVEL</small><b id="lv">1</b></div>
+          <div class="card hud-s"><small>BARIS</small><b id="ln">0</b></div>
+        </div>
+      </div>
+      <p class="status" id="msg" role="status">Tekan Mulai.</p>
+      <button class="btn big primary" id="start" type="button">
+        <i class="fa-solid fa-play"></i> Mulai
+      </button>
+      <div class="pad">
+        <button class="btn big" id="kiri" type="button">
+          <i class="fa-solid fa-arrow-left"></i> KIRI</button
+        ><button class="btn big" id="putar" type="button">
+          <i class="fa-solid fa-rotate-right"></i> PUTAR</button
+        ><button class="btn big" id="kanan" type="button">
+          KANAN <i class="fa-solid fa-arrow-right"></i></button
+        ><button class="btn big" id="turun" type="button">
+          <i class="fa-solid fa-arrow-down"></i> TURUN</button
+        ><button class="btn big primary" id="jatuh" type="button" style="grid-column: span 2">
+          <i class="fa-solid fa-angles-down"></i> JATUHKAN
+        </button>
+      </div>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const store = {
+        get(k, d) {
+          try {
+            return JSON.parse(localStorage.getItem(`zerxs_${k}`)) ?? d;
+          } catch {
+            return d;
+          }
+        },
+        set(k, v) {
+          try {
+            localStorage.setItem(`zerxs_${k}`, JSON.stringify(v));
+          } catch {
+            /* penyimpanan dinonaktifkan */
+          }
+        },
+      };
+      function fit(canvas, w, h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const COLS = 10;
+      const ROWS = 20;
+      const cv = $('#cv');
+      const g = cv.getContext('2d');
+      const BS = cv.width / COLS;
+      const nx = $('#nx').getContext('2d');
+      const SHAPES = {
+        I: [[1, 1, 1, 1]],
+        O: [
+          [1, 1],
+          [1, 1],
+        ],
+        T: [
+          [0, 1, 0],
+          [1, 1, 1],
+        ],
+        S: [
+          [0, 1, 1],
+          [1, 1, 0],
+        ],
+        Z: [
+          [1, 1, 0],
+          [0, 1, 1],
+        ],
+        J: [
+          [1, 0, 0],
+          [1, 1, 1],
+        ],
+        L: [
+          [0, 0, 1],
+          [1, 1, 1],
+        ],
+      };
+      const COLORS = {
+        I: '#1d7fd6',
+        O: '#f5b301',
+        T: '#ff8fb1',
+        S: '#1fae8e',
+        Z: '#ff5a4f',
+        J: '#8bd450',
+        L: '#ff8a3d',
+      };
+      let field,
+        piece,
+        queue = [],
+        score,
+        lines,
+        level,
+        best = store.get('tetris_best', 0),
+        drop,
+        timer,
+        state = 'ready';
+      const bag = () => {
+        if (queue.length < 7)
+          queue.push(...['I', 'O', 'T', 'S', 'Z', 'J', 'L'].sort(() => Math.random() - 0.5));
+      };
+      const rot = (m) => m[0].map((_, i) => m.map((r) => r[i]).reverse());
+      function spawn() {
+        bag();
+        const t = queue.shift();
+        bag();
+        piece = { t, m: SHAPES[t], x: Math.floor((COLS - SHAPES[t][0].length) / 2), y: 0 };
+        if (hit(piece.m, piece.x, piece.y)) end();
+        drawNext();
+      }
+      function hit(m, x, y) {
+        return m.some((r, j) =>
+          r.some(
+            (v, i) =>
+              v &&
+              (x + i < 0 || x + i >= COLS || y + j >= ROWS || (y + j >= 0 && field[y + j][x + i])),
+          ),
+        );
+      }
+      function lock() {
+        piece.m.forEach((r, j) =>
+          r.forEach((v, i) => {
+            if (v && piece.y + j >= 0) field[piece.y + j][piece.x + i] = piece.t;
+          }),
+        );
+        let cleared = 0;
+        field = field.filter((r) => {
+          if (r.every(Boolean)) {
+            cleared += 1;
+            return false;
+          }
+          return true;
+        });
+        while (field.length < ROWS) field.unshift(Array(COLS).fill(''));
+        if (cleared) {
+          lines += cleared;
+          score += [0, 100, 300, 500, 800][cleared] * level;
+          level = 1 + Math.floor(lines / 10);
+          retime();
+        }
+        stats();
+        spawn();
+      }
+      function move(dx) {
+        if (state === 'play' && !hit(piece.m, piece.x + dx, piece.y)) {
+          piece.x += dx;
+          draw();
+        }
+      }
+      function rotate() {
+        if (state !== 'play') return;
+        const m = rot(piece.m);
+        for (const k of [0, -1, 1, -2, 2])
+          if (!hit(m, piece.x + k, piece.y)) {
+            piece.m = m;
+            piece.x += k;
+            draw();
+            return;
+          }
+      }
+      function soft() {
+        if (state !== 'play') return;
+        if (!hit(piece.m, piece.x, piece.y + 1)) {
+          piece.y += 1;
+          score += 1;
+          stats();
+        } else lock();
+        draw();
+      }
+      function hard() {
+        if (state !== 'play') return;
+        let n = 0;
+        while (!hit(piece.m, piece.x, piece.y + 1)) {
+          piece.y += 1;
+          n += 1;
+        }
+        score += n * 2;
+        lock();
+        draw();
+      }
+      function retime() {
+        clearInterval(timer);
+        timer = setInterval(
+          () => {
+            if (state === 'play') soft();
+          },
+          Math.max(90, 800 - (level - 1) * 70),
+        );
+      }
+      function stats() {
+        $('#sc').textContent = score;
+        $('#bs').textContent = Math.max(best, score);
+        $('#lv').textContent = level;
+        $('#ln').textContent = lines;
+      }
+      function end() {
+        state = 'dead';
+        clearInterval(timer);
+        if (score > best) {
+          best = score;
+          store.set('tetris_best', best);
+        }
+        stats();
+        $('#msg').textContent = `Game over. Skor ${score}. Tekan Mulai.`;
+      }
+      function start() {
+        field = Array.from({ length: ROWS }, () => Array(COLS).fill(''));
+        score = 0;
+        lines = 0;
+        level = 1;
+        queue = [];
+        state = 'play';
+        $('#msg').textContent = 'Susun garis penuh.';
+        stats();
+        spawn();
+        retime();
+        draw();
+      }
+      function cell(ctx, x, y, color, s) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x * s + 1, y * s + 1, s - 2, s - 2);
+        ctx.strokeStyle = '#1b1b22';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x * s + 1.5, y * s + 1.5, s - 3, s - 3);
+      }
+      function draw() {
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, cv.width, cv.height);
+        g.strokeStyle = '#efece4';
+        for (let i = 1; i < COLS; i += 1) {
+          g.beginPath();
+          g.moveTo(i * BS, 0);
+          g.lineTo(i * BS, cv.height);
+          g.stroke();
+        }
+        for (let j = 1; j < ROWS; j += 1) {
+          g.beginPath();
+          g.moveTo(0, j * BS);
+          g.lineTo(cv.width, j * BS);
+          g.stroke();
+        }
+        if (!field) return;
+        field.forEach((r, j) =>
+          r.forEach((v, i) => {
+            if (v) cell(g, i, j, COLORS[v], BS);
+          }),
+        );
+        if (state === 'play') {
+          let gy = piece.y;
+          while (!hit(piece.m, piece.x, gy + 1)) gy += 1;
+          piece.m.forEach((r, j) =>
+            r.forEach((v, i) => {
+              if (v) {
+                g.strokeStyle = COLORS[piece.t];
+                g.lineWidth = 2;
+                g.strokeRect((piece.x + i) * BS + 3, (gy + j) * BS + 3, BS - 6, BS - 6);
+              }
+            }),
+          );
+          piece.m.forEach((r, j) =>
+            r.forEach((v, i) => {
+              if (v) cell(g, piece.x + i, piece.y + j, COLORS[piece.t], BS);
+            }),
+          );
+        }
+      }
+      function drawNext() {
+        nx.clearRect(0, 0, 100, 100);
+        const m = SHAPES[queue[0]];
+        const s = 22;
+        const ox = (100 - m[0].length * s) / 2 / s;
+        const oy = (100 - m.length * s) / 2 / s;
+        m.forEach((r, j) =>
+          r.forEach((v, i) => {
+            if (v) cell(nx, ox + i, oy + j, COLORS[queue[0]], s);
+          }),
+        );
+      }
+      const KEYS = {
+        ArrowLeft: () => move(-1),
+        a: () => move(-1),
+        ArrowRight: () => move(1),
+        d: () => move(1),
+        ArrowUp: rotate,
+        w: rotate,
+        ArrowDown: soft,
+        s: soft,
+        ' ': hard,
+      };
+      addEventListener('keydown', (e) => {
+        if (KEYS[e.key]) {
+          KEYS[e.key]();
+          e.preventDefault();
+        }
+      });
+      $('#start').onclick = start;
+      $('#kiri').onclick = () => move(-1);
+      $('#kanan').onclick = () => move(1);
+      $('#putar').onclick = rotate;
+      $('#turun').onclick = soft;
+      $('#jatuh').onclick = hard;
+      best = store.get('tetris_best', 0);
+      $('#bs').textContent = best;
+      draw();
+    </script>
+  </body>
+</html>

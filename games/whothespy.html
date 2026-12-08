@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Who The Spy - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script>
+      const WORDS = [
+        ['Kopi', 'Teh'],
+        ['Kucing', 'Anjing'],
+        ['Pantai', 'Kolam renang'],
+        ['Motor', 'Sepeda'],
+        ['Pizza', 'Burger'],
+        ['Bakso', 'Mie ayam'],
+        ['Guru', 'Dosen'],
+        ['Sepatu', 'Sandal'],
+        ['Hujan', 'Banjir'],
+        ['Bulan', 'Matahari'],
+        ['Mobil', 'Bus'],
+        ['Novel', 'Komik'],
+        ['Gitar', 'Piano'],
+        ['Sate', 'Kebab'],
+        ['Kereta', 'Pesawat'],
+        ['Laptop', 'Tablet'],
+        ['Dokter', 'Perawat'],
+        ['Roti', 'Kue'],
+        ['Gunung', 'Bukit'],
+        ['Sungai', 'Danau'],
+        ['Bioskop', 'Teater'],
+        ['Nasi goreng', 'Nasi uduk'],
+        ['Es krim', 'Puding'],
+        ['Ponsel', 'Jam tangan'],
+      ];
+      ZG.start({
+        game: 'whothespy',
+        title: 'Who The Spy',
+        init: (room, slots) => {
+          const pair = ZG.pick(WORDS);
+          const flip = Math.random() < 0.5;
+          return {
+            phase: 'reveal',
+            civil: flip ? pair[0] : pair[1],
+            spyWord: flip ? pair[1] : pair[0],
+            spy: ZG.pick(slots).slot,
+            ready: {},
+            votes: {},
+            round: 1,
+          };
+        },
+        render(ctx) {
+          const { el, icon } = ZG;
+          const d = ctx.data;
+          const n = ctx.slots.length;
+          const isSpy = d.spy === ctx.slot;
+          const myWord = isSpy ? d.spyWord : d.civil;
+          const readyCount = Object.keys(d.ready || {}).length;
+          const voteCount = Object.keys(d.votes || {}).length;
+          const root = el(
+            'div',
+            { class: 'wrap' },
+            el(
+              'div',
+              { class: 'card' },
+              el(
+                'div',
+                { class: 'row between' },
+                el('h1', { text: 'Who The Spy' }),
+                el('span', { class: 'badge' }, `Ronde ${d.round}`),
+              ),
+            ),
+          );
+          const box = el('div', { class: 'card', style: 'display:grid;gap:12px' });
+          if (d.phase === 'reveal') {
+            box.append(
+              el('p', {
+                class: 'muted',
+                style: 'text-align:center',
+                text: 'Kata rahasiamu (jangan tunjukkan ke siapa pun):',
+              }),
+              el('p', { class: 'big-text', text: myWord }),
+            );
+            if (d.ready && d.ready[ctx.slot])
+              box.append(
+                el('p', { class: 'status', text: `Menunggu pemain lain (${readyCount}/${n})` }),
+              );
+            else
+              box.append(
+                el(
+                  'button',
+                  {
+                    class: 'btn big primary',
+                    type: 'button',
+                    onclick: () => ctx.update({ [`ready/${ctx.slot}`]: true }),
+                  },
+                  icon('eye'),
+                  'Saya sudah hafal',
+                ),
+              );
+            if (ctx.isHost && readyCount >= n) ctx.update({ phase: 'discuss' });
+          } else if (d.phase === 'discuss') {
+            box.append(
+              el('p', {
+                class: 'status',
+                text: 'Diskusi di grup WhatsApp. Jelaskan katamu tanpa menyebutnya langsung, lalu cari yang mencurigakan.',
+              }),
+            );
+            box.append(
+              el('p', { class: 'muted', style: 'text-align:center', text: `Kata kamu: ${myWord}` }),
+            );
+            if (ctx.isHost)
+              box.append(
+                el(
+                  'button',
+                  {
+                    class: 'btn big primary',
+                    type: 'button',
+                    onclick: () => ctx.update({ phase: 'vote' }),
+                  },
+                  icon('check-to-slot'),
+                  'Mulai voting',
+                ),
+              );
+          } else if (d.phase === 'vote') {
+            const mine = (d.votes || {})[ctx.slot];
+            box.append(
+              el('p', {
+                class: 'status',
+                text: `Pilih siapa mata-matanya (${voteCount}/${n} sudah memilih)`,
+              }),
+            );
+            if (ctx.isHost && voteCount >= n) ctx.update({ phase: 'result' });
+            box.append(
+              el(
+                'div',
+                { class: 'players' },
+                ctx.slots
+                  .filter((s) => s.slot !== ctx.slot)
+                  .map((s) =>
+                    el(
+                      'button',
+                      {
+                        class: 'btn',
+                        type: 'button',
+                        disabled: !!mine,
+                        onclick: () => ctx.update({ [`votes/${ctx.slot}`]: s.slot }),
+                      },
+                      el('span', { class: `dot c${s.color}` }),
+                      ZG.label(s),
+                      mine === s.slot ? icon('check') : null,
+                    ),
+                  ),
+              ),
+            );
+          } else {
+            const tally = {};
+            Object.values(d.votes || {}).forEach((v) => {
+              tally[v] = (tally[v] || 0) + 1;
+            });
+            const top = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+            const caught = top.length && top[0][0] === d.spy && (!top[1] || top[1][1] < top[0][1]);
+            const spyP = ctx.slots.find((s) => s.slot === d.spy);
+            box.append(
+              el('p', {
+                class: 'big-text',
+                text: caught ? 'Mata-mata tertangkap!' : 'Mata-mata lolos!',
+              }),
+              el('p', { class: 'status', text: `Mata-mata: ${ZG.label(spyP)}` }),
+              el('p', {
+                class: 'muted',
+                style: 'text-align:center',
+                text: `Kata warga: ${d.civil} | Kata mata-mata: ${d.spyWord}`,
+              }),
+              el('p', {
+                class: 'muted',
+                style: 'text-align:center',
+                text: caught ? 'Warga menang.' : 'Mata-mata menang.',
+              }),
+            );
+            if (ctx.isHost)
+              box.append(
+                el(
+                  'button',
+                  {
+                    class: 'btn big primary',
+                    type: 'button',
+                    onclick: () => {
+                      const slots = ctx.slots.map((s) => s.slot);
+                      const pair = ZG.pick(WORDS);
+                      const flip = Math.random() < 0.5;
+                      ctx.dataRef.set({
+                        phase: 'reveal',
+                        civil: flip ? pair[0] : pair[1],
+                        spyWord: flip ? pair[1] : pair[0],
+                        spy: ZG.pick(slots),
+                        ready: null,
+                        votes: null,
+                        round: d.round + 1,
+                      });
+                    },
+                  },
+                  icon('rotate'),
+                  'Ronde baru',
+                ),
+              );
+          }
+          root.append(box, el('div', { class: 'card' }, ZG.players(ctx)));
+          ZG.clear(ctx.root).append(root);
+        },
+      });
+    </script>
+  </body>
+</html>

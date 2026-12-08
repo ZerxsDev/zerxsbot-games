@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Dino Runner - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="card">
+        <div class="row between">
+          <h1>Dino Runner</h1>
+          <span class="badge"><i class="fa-solid fa-gamepad"></i> ARCADE</span>
+        </div>
+        <div class="hud" id="hud"></div>
+      </div>
+      <div class="card" style="display: grid; place-items: center">
+        <canvas id="cv" width="640" height="200" aria-label="Area permainan Dino Runner"></canvas>
+      </div>
+      <p class="status" id="msg" role="status">Tekan Mulai.</p>
+      <div class="row">
+        <button class="btn big primary" id="start" type="button">
+          <i class="fa-solid fa-arrow-up"></i> Lompat</button
+        ><button class="btn big" id="duck" type="button">
+          <i class="fa-solid fa-arrow-down"></i> Tunduk
+        </button>
+      </div>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const store = {
+        get(k, d) {
+          try {
+            return JSON.parse(localStorage.getItem(`zerxs_${k}`)) ?? d;
+          } catch {
+            return d;
+          }
+        },
+        set(k, v) {
+          try {
+            localStorage.setItem(`zerxs_${k}`, JSON.stringify(v));
+          } catch {
+            /* penyimpanan dinonaktifkan */
+          }
+        },
+      };
+      function fit(canvas, w, h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const cv = $('#cv');
+      const g = cv.getContext('2d');
+      const W = cv.width;
+      const H = cv.height;
+      const GY = H - 30;
+      let dino,
+        obs,
+        speed,
+        score,
+        best = store.get('dino_best', 0),
+        state = 'ready',
+        last = 0,
+        next = 1,
+        t = 0;
+      $('#hud').innerHTML =
+        `<div class="card"><small>Skor</small><b id="sc">0</b></div><div class="card"><small>Rekor</small><b id="bs">${best}</b></div>`;
+      function reset() {
+        dino = { y: 0, v: 0, duck: false };
+        obs = [];
+        speed = 280;
+        score = 0;
+        next = 1;
+      }
+      function jump() {
+        if (state === 'ready') {
+          state = 'play';
+          $('#msg').textContent = 'Lompat: spasi/atas/ketuk. Menunduk: bawah.';
+        } else if (state === 'dead') {
+          reset();
+          state = 'play';
+        }
+        if (state === 'play' && dino.y === 0) dino.v = 640;
+      }
+      addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.key === 'ArrowUp') {
+          jump();
+          e.preventDefault();
+        }
+        if (e.key === 'ArrowDown') {
+          dino.duck = true;
+          e.preventDefault();
+        }
+      });
+      addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowDown') dino.duck = false;
+      });
+      cv.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        jump();
+      });
+      $('#start').onclick = jump;
+      $('#duck').onpointerdown = () => {
+        dino.duck = true;
+      };
+      $('#duck').onpointerup = () => {
+        dino.duck = false;
+      };
+      $('#duck').onpointerleave = () => {
+        dino.duck = false;
+      };
+      function box() {
+        return dino.duck && dino.y === 0
+          ? { x: 40, y: GY - 22, w: 52, h: 22 }
+          : { x: 44, y: GY - 44 - dino.y, w: 32, h: 44 };
+      }
+      function update(dt) {
+        if (state !== 'play') return;
+        t += dt;
+        speed += 6 * dt;
+        score += (speed * dt) / 12;
+        $('#sc').textContent = Math.floor(score);
+        if (dino.y > 0 || dino.v > 0) {
+          dino.v -= 1900 * dt;
+          dino.y = Math.max(0, dino.y + dino.v * dt);
+          if (dino.y === 0) dino.v = 0;
+        }
+        next -= dt;
+        if (next <= 0) {
+          const bird = score > 120 && Math.random() < 0.3;
+          obs.push(
+            bird
+              ? {
+                  x: W + 20,
+                  w: 40,
+                  h: 24,
+                  y: GY - (Math.random() < 0.5 ? 70 : 36) - 24,
+                  bird: true,
+                }
+              : { x: W + 20, w: 18 + Math.random() * 24, h: 34 + Math.random() * 20, y: 0 },
+          );
+          next = 0.9 + Math.random() * 1.1 - Math.min(0.4, speed / 2000);
+        }
+        obs.forEach((o) => {
+          o.x -= speed * dt;
+        });
+        obs = obs.filter((o) => o.x > -60);
+        const b = box();
+        for (const o of obs) {
+          const oy = o.bird ? o.y : GY - o.h;
+          if (
+            b.x + b.w > o.x + 3 &&
+            b.x < o.x + o.w - 3 &&
+            b.y + b.h > oy + 3 &&
+            b.y < oy + o.h - 3
+          ) {
+            state = 'dead';
+            if (score > best) {
+              best = Math.floor(score);
+              store.set('dino_best', best);
+              $('#bs').textContent = best;
+            }
+            $('#msg').textContent = `Tertabrak! Skor ${Math.floor(score)}. Ketuk untuk ulang.`;
+          }
+        }
+      }
+      function draw() {
+        g.fillStyle = '#fbfaf7';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = '#1b1b22';
+        g.fillRect(0, GY, W, 3);
+        g.fillStyle = '#e4e1d9';
+        for (let x = -((t * speed) % 60); x < W; x += 60) g.fillRect(x, GY + 10, 20, 3);
+        obs.forEach((o) => {
+          if (o.bird) {
+            g.fillStyle = '#1a5fa8';
+            g.fillRect(o.x, o.y + 6, o.w, 12);
+            g.fillRect(o.x + 10, o.y + (Math.floor(t * 10) % 2 ? 0 : 14), 18, 8);
+          } else {
+            g.fillStyle = '#0f7a5f';
+            g.fillRect(o.x, GY - o.h, o.w, o.h);
+            g.fillRect(o.x - 6, GY - o.h * 0.7, 6, 12);
+            g.fillRect(o.x + o.w, GY - o.h * 0.55, 6, 12);
+          }
+        });
+        const b = box();
+        g.fillStyle = '#ff5a4f';
+        g.strokeStyle = '#1b1b22';
+        g.lineWidth = 2;
+        g.fillRect(b.x, b.y, b.w, b.h);
+        g.strokeRect(b.x, b.y, b.w, b.h);
+        g.fillStyle = '#fff';
+        g.fillRect(b.x + b.w - 14, b.y + 6, 7, 7);
+        g.fillStyle = '#1b1b22';
+        g.fillRect(b.x + b.w - 11, b.y + 8, 3, 3);
+      }
+      function loop(ts) {
+        const dt = Math.min(0.033, (ts - last) / 1000);
+        last = ts;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      reset();
+      requestAnimationFrame((ts) => {
+        last = ts;
+        loop(ts);
+      });
+    </script>
+  </body>
+</html>

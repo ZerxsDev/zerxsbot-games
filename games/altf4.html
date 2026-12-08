@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Alt F4 - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script src="lib/platformer.js"></script>
+    <script src="lib/levels.js"></script>
+    <script src="lib/platformer-ui.js"></script>
+    <script>
+      const COLORS = { p1: '#ff5a4f', p2: '#1fae8e', p3: '#f5b301', p4: '#1d7fd6' };
+      ZG.start({
+        game: 'altf4',
+        title: 'Alt F4',
+        realtime: true,
+        init: () => ({ shared: { winner: '' } }),
+        render(ctx) {
+          const world = Platformer.newWorld(Levels.altf4());
+          PlatformerUI({
+            root: ctx.root,
+            world,
+            ctx,
+            colors: COLORS,
+            onEvent: (ev) => {
+              if (ev.finished) ctx.tx('shared/winner', (cur) => (cur ? undefined : ctx.slot));
+            },
+            hudText: (me, remote, w) => {
+              const total = me.dead + Object.values(remote).reduce((a, r) => a + (r.dead || 0), 0);
+              if (w.winner)
+                return w.winner === ctx.slot
+                  ? 'Kamu juara! Pemain pertama yang sampai bendera.'
+                  : `Pemenang: Pemain ${w.winner.slice(1)}. Tetap selesaikan lintasan!`;
+              return me.finished
+                ? 'Kamu sampai bendera!'
+                : `Capai bendera hijau paling dulu. Matimu: ${me.dead} | Total mati semua: ${total}. Waspadai lantai rapuh, duri muncul tiba-tiba, dan dinding palsu.`;
+            },
+          });
+        },
+      });
+    </script>
+  </body>
+</html>

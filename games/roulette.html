@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Roulette - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .cyl {
+        position: relative;
+        width: 150px;
+        height: 150px;
+        border: 3px solid var(--ink);
+        border-radius: 50%;
+        background: #f3f1ec;
+      }
+      .hole {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 30px;
+        height: 30px;
+        margin: -15px;
+        border: 3px solid var(--ink);
+        border-radius: 50%;
+        background: #fff;
+      }
+      .hole.used {
+        background: var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script>
+      ZG.start({
+        game: 'roulette',
+        title: 'Russian Roulette',
+        init: () => ({
+          pos: 0,
+          turn: 'p1',
+          over: false,
+          loser: '',
+          spun: { p1: 0, p2: 0 },
+          log: 'Silinder terisi 1 peluru dari 6 lubang.',
+        }),
+        render(ctx) {
+          const { el, icon } = ZG;
+          const d = ctx.data;
+          const mine = d.turn === ctx.slot && !d.over;
+          const other = ctx.slot === 'p1' ? 'p2' : 'p1';
+          const left = 6 - (d.pos || 0);
+          const pull = () =>
+            ctx.txAll((cur) => {
+              if (cur === null) return null;
+              if (cur.over || cur.turn !== ctx.slot) return undefined;
+              const hit = Math.random() < 1 / (6 - cur.pos);
+              if (hit)
+                return {
+                  ...cur,
+                  over: true,
+                  loser: ctx.slot,
+                  log: `DOR! ${ctx.slot === 'p1' ? 'Pemain 1' : 'Pemain 2'} terkena tembakan.`,
+                };
+              return {
+                ...cur,
+                pos: cur.pos + 1,
+                turn: other,
+                log: `Klik... aman. Giliran ${other === 'p1' ? 'Pemain 1' : 'Pemain 2'}.`,
+              };
+            });
+          const respin = () =>
+            ctx.txAll((cur) => {
+              if (cur === null) return null;
+              if (cur.over || cur.turn !== ctx.slot || (cur.spun && cur.spun[ctx.slot]))
+                return undefined;
+              return {
+                ...cur,
+                pos: 0,
+                spun: { ...(cur.spun || {}), [ctx.slot]: 1 },
+                log: 'Silinder diputar ulang. Peluang kembali 1 dari 6.',
+              };
+            });
+          const cyl = el(
+            'div',
+            { class: 'cyl' },
+            Array.from({ length: 6 }, (_, i) => {
+              const hole = el('span', { class: `hole${i < d.pos ? ' used' : ''}` });
+              hole.style.transform = `rotate(${i * 60}deg) translateY(-44px)`;
+              return hole;
+            }),
+          );
+          const body = el(
+            'div',
+            { class: 'card', style: 'display:grid;gap:12px;justify-items:center' },
+            cyl,
+            el('p', { class: 'status', style: 'width:100%', text: d.log }),
+          );
+          if (d.over) {
+            body.append(
+              el('p', {
+                class: 'big-text',
+                text: d.loser === ctx.slot ? 'Kamu kalah' : 'Kamu menang!',
+              }),
+            );
+          } else if (mine) {
+            body.append(
+              el('p', { class: 'muted', text: `Peluang kena: 1 dari ${left}` }),
+              el(
+                'div',
+                { class: 'row', style: 'width:100%' },
+                el(
+                  'button',
+                  { class: 'btn big primary', type: 'button', onclick: pull },
+                  icon('bullseye'),
+                  'Tarik pelatuk',
+                ),
+                el(
+                  'button',
+                  {
+                    class: 'btn big',
+                    type: 'button',
+                    disabled: !!(d.spun && d.spun[ctx.slot]),
+                    onclick: respin,
+                  },
+                  icon('rotate'),
+                  'Putar silinder (1x)',
+                ),
+              ),
+            );
+          } else {
+            body.append(el('p', { class: 'muted', text: 'Menunggu lawan menarik pelatuk...' }));
+          }
+          ZG.clear(ctx.root).append(
+            el(
+              'div',
+              { class: 'wrap' },
+              el(
+                'div',
+                { class: 'card' },
+                el('h1', { text: 'Russian Roulette' }),
+                el('p', {
+                  class: 'muted',
+                  text: 'Permainan keberuntungan. Yang terkena tembakan kalah. Tidak ada peluru sungguhan.',
+                }),
+              ),
+              body,
+              el('div', { class: 'card' }, ZG.players(ctx)),
+            ),
+          );
+        },
+      });
+    </script>
+  </body>
+</html>

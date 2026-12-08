@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Geometry Dash - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="card">
+        <div class="row between">
+          <h1>Geometry Dash</h1>
+          <span class="badge"><i class="fa-solid fa-gamepad"></i> ARCADE</span>
+        </div>
+        <div class="hud" id="hud"></div>
+      </div>
+      <div class="card" style="display: grid; place-items: center">
+        <canvas id="cv" width="640" height="360" aria-label="Area permainan Geometry Dash"></canvas>
+      </div>
+      <p class="status" id="msg" role="status">Tekan Mulai.</p>
+      <div class="row">
+        <button class="btn big primary" id="start" type="button">
+          <i class="fa-solid fa-arrow-up"></i> Lompat / Mulai
+        </button>
+      </div>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const store = {
+        get(k, d) {
+          try {
+            return JSON.parse(localStorage.getItem(`zerxs_${k}`)) ?? d;
+          } catch {
+            return d;
+          }
+        },
+        set(k, v) {
+          try {
+            localStorage.setItem(`zerxs_${k}`, JSON.stringify(v));
+          } catch {
+            /* penyimpanan dinonaktifkan */
+          }
+        },
+      };
+      function fit(canvas, w, h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const cv = $('#cv');
+      const g = cv.getContext('2d');
+      const W = cv.width;
+      const H = cv.height;
+      const GY = H - 70;
+      const U = 36;
+      const LEN = 90;
+      let items = [];
+      function build() {
+        items = [];
+        let x = 14;
+        const rnd = (() => {
+          let s = 7;
+          return () => (s = (s * 16807) % 2147483647) / 2147483647;
+        })();
+        while (x < LEN) {
+          const r = rnd();
+          if (r < 0.35) {
+            items.push({ k: 'spike', x });
+            x += 4 + Math.floor(rnd() * 2);
+          } else if (r < 0.55) {
+            items.push({ k: 'spike', x }, { k: 'spike', x: x + 1 });
+            x += 5;
+          } else if (r < 0.75) {
+            items.push({ k: 'block', x, h: 1 });
+            x += 5;
+          } else if (r < 0.9) {
+            items.push({ k: 'block', x, h: 1 }, { k: 'spike', x: x + 1 });
+            x += 6;
+          } else {
+            items.push({ k: 'block', x, h: 1 }, { k: 'block', x: x + 1, h: 1 });
+            x += 6;
+          }
+        }
+        items.push({ k: 'end', x: LEN + 4 });
+      }
+      let p,
+        camX,
+        best = store.get('gd_best', 0),
+        attempts = 0,
+        state = 'ready',
+        last = 0,
+        audio = null,
+        beatAt = 0;
+      $('#hud').innerHTML =
+        `<div class="card"><small>Progres</small><b id="pc">0%</b></div><div class="card"><small>Percobaan</small><b id="at">0</b></div><div class="card"><small>Terbaik</small><b id="bs">${best}%</b></div>`;
+      function reset() {
+        p = { x: 3, y: 0, v: 0, rot: 0, ground: true };
+        camX = 0;
+        attempts += 1;
+        $('#at').textContent = attempts;
+      }
+      function kick() {
+        try {
+          audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+          const o = audio.createOscillator();
+          const gn = audio.createGain();
+          o.frequency.setValueAtTime(140, audio.currentTime);
+          o.frequency.exponentialRampToValueAtTime(40, audio.currentTime + 0.12);
+          gn.gain.setValueAtTime(0.25, audio.currentTime);
+          gn.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.15);
+          o.connect(gn).connect(audio.destination);
+          o.start();
+          o.stop(audio.currentTime + 0.16);
+        } catch {
+          /* audio tidak tersedia */
+        }
+      }
+      function jump() {
+        if (state === 'ready' || state === 'dead') {
+          state = 'play';
+          reset();
+          $('#msg').textContent = 'Ketuk / spasi untuk lompat mengikuti ritme.';
+        }
+        if (state === 'play' && p.ground) {
+          p.v = 12.5;
+          p.ground = false;
+        }
+      }
+      addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.key === 'ArrowUp') {
+          jump();
+          e.preventDefault();
+        }
+      });
+      cv.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        jump();
+      });
+      $('#start').onclick = jump;
+      function die() {
+        state = 'dead';
+        const pc = Math.min(100, Math.floor((p.x / LEN) * 100));
+        if (pc > best) {
+          best = pc;
+          store.set('gd_best', best);
+          $('#bs').textContent = `${best}%`;
+        }
+        $('#msg').textContent = `Gagal di ${pc}%. Ketuk untuk mencoba lagi.`;
+      }
+      function update(dt) {
+        if (state !== 'play') return;
+        p.x += 8.4 * dt;
+        beatAt += dt;
+        if (beatAt >= 0.5) {
+          beatAt -= 0.5;
+          kick();
+        }
+        p.v -= 48 * dt;
+        p.y += p.v * dt;
+        let floor = 0;
+        for (const it of items) {
+          if (it.k === 'block' && p.x + 0.8 > it.x && p.x < it.x + 1) {
+            if (p.y >= it.h - 0.25 && p.v <= 0) floor = Math.max(floor, it.h);
+            else if (p.y < it.h - 0.25) return die();
+          }
+          if (it.k === 'spike' && p.x + 0.7 > it.x + 0.2 && p.x + 0.1 < it.x + 0.8 && p.y < 0.55)
+            return die();
+          if (it.k === 'end' && p.x > it.x - 1) {
+            state = 'win';
+            store.set('gd_best', 100);
+            best = 100;
+            $('#bs').textContent = '100%';
+            $('#msg').textContent = 'Level selesai! Ketuk untuk main lagi.';
+          }
+        }
+        if (p.y <= floor) {
+          p.y = floor;
+          p.v = 0;
+          p.ground = true;
+          p.rot = Math.round(p.rot / 90) * 90;
+        } else {
+          p.ground = false;
+          p.rot += 440 * dt;
+        }
+        camX = p.x - 3;
+        $('#pc').textContent = `${Math.min(100, Math.floor((p.x / LEN) * 100))}%`;
+      }
+      function draw() {
+        g.fillStyle = '#fbfaf7';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = '#ffe9e6';
+        for (let x = -((camX * 18) % 40); x < W; x += 40)
+          for (let y = 0; y < GY; y += 40) {
+            g.beginPath();
+            g.arc(x + 20, y + 20, 2.2, 0, 7);
+            g.fill();
+          }
+        g.fillStyle = '#1b1b22';
+        g.fillRect(0, GY, W, H - GY);
+        g.fillStyle = '#ff5a4f';
+        g.fillRect(0, GY, W, 4);
+        const sx = (x) => (x - camX) * U;
+        for (const it of items) {
+          const x = sx(it.x);
+          if (x < -80 || x > W + 80) continue;
+          if (it.k === 'spike') {
+            g.fillStyle = '#1b1b22';
+            g.strokeStyle = '#ff5a4f';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.moveTo(x, GY);
+            g.lineTo(x + U / 2, GY - U * 0.9);
+            g.lineTo(x + U, GY);
+            g.closePath();
+            g.fill();
+            g.stroke();
+          } else if (it.k === 'block') {
+            g.fillStyle = '#1b1b22';
+            g.strokeStyle = '#ff5a4f';
+            g.lineWidth = 3;
+            g.fillRect(x, GY - U * it.h, U, U * it.h);
+            g.strokeRect(x + 1.5, GY - U * it.h + 1.5, U - 3, U * it.h - 3);
+          } else {
+            g.fillStyle = '#1fae8e';
+            g.fillRect(x, 0, 14, GY);
+          }
+        }
+        g.save();
+        g.translate(sx(p.x) + U * 0.4, GY - p.y * U - U * 0.4);
+        g.rotate((p.rot * Math.PI) / 180);
+        g.fillStyle = '#f5b301';
+        g.strokeStyle = '#1b1b22';
+        g.lineWidth = 3;
+        g.fillRect(-U * 0.4, -U * 0.4, U * 0.8, U * 0.8);
+        g.strokeRect(-U * 0.4, -U * 0.4, U * 0.8, U * 0.8);
+        g.fillStyle = '#1b1b22';
+        g.fillRect(-9, -8, 6, 8);
+        g.fillRect(3, -8, 6, 8);
+        g.fillRect(-8, 5, 16, 3);
+        g.restore();
+        g.fillStyle = '#1b1b22';
+        g.fillRect(0, 0, W, 8);
+        g.fillStyle = '#1fae8e';
+        g.fillRect(0, 0, W * Math.min(1, p.x / LEN), 8);
+      }
+      function loop(ts) {
+        const dt = Math.min(0.033, (ts - last) / 1000);
+        last = ts;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      build();
+      p = { x: 3, y: 0, v: 0, rot: 0, ground: true };
+      camX = 0;
+      requestAnimationFrame((ts) => {
+        last = ts;
+        loop(ts);
+      });
+    </script>
+  </body>
+</html>

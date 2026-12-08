@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Tic Tac Toe - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .grid3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        width: min(100%, 360px);
+        margin: 0 auto;
+      }
+      .cell {
+        aspect-ratio: 1;
+        border: 2px solid var(--ink);
+        border-radius: 14px;
+        background: #fff;
+        font:
+          400 clamp(2rem, 12vw, 3.4rem) Audiowide,
+          sans-serif;
+        cursor: pointer;
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+      .cell.X {
+        color: var(--accent);
+      }
+      .cell.O {
+        color: #1a5fa8;
+      }
+      .cell.win {
+        background: #dff5ee;
+      }
+      .cell:disabled {
+        cursor: default;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="card">
+        <div class="row between">
+          <h1>Tic Tac Toe</h1>
+          <span class="badge"><i class="fa-solid fa-gamepad"></i> ARCADE</span>
+        </div>
+        <div class="hud">
+          <div class="card"><small>Kamu (X)</small><b id="sx">0</b></div>
+          <div class="card"><small>Seri</small><b id="ss">0</b></div>
+          <div class="card"><small>Bot (O)</small><b id="so">0</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <div id="grid" class="grid3" role="group" aria-label="Papan 3x3"></div>
+      </div>
+      <p class="status" id="msg" role="status">Giliranmu (X).</p>
+      <div class="row">
+        <label for="lvl" class="muted">Tingkat:</label
+        ><select id="lvl" class="btn">
+          <option value="mudah">Mudah</option>
+          <option value="sulit">Sulit (tak terkalahkan)</option></select
+        ><button class="btn big primary" id="again" type="button">
+          <i class="fa-solid fa-rotate"></i> Main lagi
+        </button>
+      </div>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const store = {
+        get(k, d) {
+          try {
+            return JSON.parse(localStorage.getItem(`zerxs_${k}`)) ?? d;
+          } catch {
+            return d;
+          }
+        },
+        set(k, v) {
+          try {
+            localStorage.setItem(`zerxs_${k}`, JSON.stringify(v));
+          } catch {
+            /* penyimpanan dinonaktifkan */
+          }
+        },
+      };
+      function fit(canvas, w, h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const LINES = [
+        [0, 1, 2],
+        [3, 4, 5],
+        [6, 7, 8],
+        [0, 3, 6],
+        [1, 4, 7],
+        [2, 5, 8],
+        [0, 4, 8],
+        [2, 4, 6],
+      ];
+      let board = Array(9).fill('');
+      let turn = 'X';
+      let over = false;
+      let level = store.get('ttt_level', 'sulit');
+      let sc = store.get('ttt_score', { X: 0, O: 0, S: 0 });
+      const winner = (b) => {
+        for (const [a, c, d] of LINES)
+          if (b[a] && b[a] === b[c] && b[a] === b[d]) return { w: b[a], line: [a, c, d] };
+        return b.every(Boolean) ? { w: 'S', line: [] } : null;
+      };
+      function minimax(b, p, depth) {
+        const r = winner(b);
+        if (r) return r.w === 'O' ? 10 - depth : r.w === 'X' ? depth - 10 : 0;
+        let best = p === 'O' ? -99 : 99;
+        b.forEach((v, i) => {
+          if (v) return;
+          b[i] = p;
+          const s = minimax(b, p === 'O' ? 'X' : 'O', depth + 1);
+          b[i] = '';
+          best = p === 'O' ? Math.max(best, s) : Math.min(best, s);
+        });
+        return best;
+      }
+      function botMove() {
+        const free = board.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+        if (level === 'mudah' && Math.random() < 0.6)
+          return free[Math.floor(Math.random() * free.length)];
+        let bestI = free[0];
+        let bestS = -99;
+        for (const i of free) {
+          board[i] = 'O';
+          const s = minimax(board, 'X', 1);
+          board[i] = '';
+          if (s > bestS) {
+            bestS = s;
+            bestI = i;
+          }
+        }
+        return bestI;
+      }
+      function render(line = []) {
+        const grid = $('#grid');
+        grid.replaceChildren();
+        board.forEach((v, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `cell${line.includes(i) ? ' win' : ''}${v ? ` ${v}` : ''}`;
+          b.textContent = v;
+          b.setAttribute('aria-label', `Kotak ${i + 1}${v ? ` berisi ${v}` : ' kosong'}`);
+          b.disabled = over || !!v;
+          b.onclick = () => play(i);
+          grid.append(b);
+        });
+        $('#sx').textContent = sc.X;
+        $('#so').textContent = sc.O;
+        $('#ss').textContent = sc.S;
+      }
+      function finish(r) {
+        over = true;
+        if (r.w === 'S') {
+          sc.S += 1;
+          $('#msg').textContent = 'Seri!';
+        } else {
+          sc[r.w] += 1;
+          $('#msg').textContent = r.w === 'X' ? 'Kamu menang!' : 'Bot menang.';
+        }
+        store.set('ttt_score', sc);
+        render(r.line);
+      }
+      function play(i) {
+        if (over || board[i]) return;
+        board[i] = 'X';
+        let r = winner(board);
+        if (r) return finish(r);
+        const m = botMove();
+        board[m] = 'O';
+        r = winner(board);
+        if (r) return finish(r);
+        $('#msg').textContent = 'Giliranmu (X).';
+        render();
+      }
+      function reset() {
+        board = Array(9).fill('');
+        over = false;
+        $('#msg').textContent = 'Giliranmu (X).';
+        render();
+      }
+      $('#lvl').value = level;
+      $('#lvl').onchange = (e) => {
+        level = e.target.value;
+        store.set('ttt_level', level);
+        reset();
+      };
+      $('#again').onclick = reset;
+      reset();
+    </script>
+  </body>
+</html>

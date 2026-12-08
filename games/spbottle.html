@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Spin the Bottle - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .stage {
+        position: relative;
+        aspect-ratio: 1;
+        width: min(100%, 360px);
+        margin: 0 auto;
+        border: 2px dashed var(--ink);
+        border-radius: 50%;
+      }
+      .ring {
+        position: absolute;
+        inset: 0;
+      }
+      .seat {
+        position: absolute;
+        width: 44px;
+        height: 44px;
+        margin: -22px 0 0 -22px;
+        border: 2px solid var(--ink);
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        transition: transform 150ms var(--ease);
+      }
+      .seat.hit {
+        transform: scale(1.25);
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+      .bottle {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        font-size: 56px;
+        transform: translate(-50%, -50%);
+        transition: transform 3.2s cubic-bezier(0.1, 0.7, 0.1, 1);
+        transform-origin: 50% 50%;
+      }
+      .bottle i {
+        transform: translateY(-14px) rotate(180deg);
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script>
+      let stage = null;
+      let timer = null;
+      ZG.start({
+        game: 'spbottle',
+        title: 'Spin the Bottle',
+        init: () => ({
+          phase: 'idle',
+          angle: 0,
+          by: '',
+          target: '',
+          choice: '',
+          text: '',
+          spins: 0,
+        }),
+        render(ctx) {
+          const { el, icon } = ZG;
+          const d = ctx.data;
+          const joined = ctx.slots.filter((s) => s.joined);
+          const n = ctx.slots.length;
+          const posAngle = (slot) => (ctx.slots.findIndex((s) => s.slot === slot) * 360) / n;
+          if (!stage) {
+            stage = {
+              ring: el('div', { class: 'ring' }),
+              bottle: el('div', { class: 'bottle' }, icon('wine-bottle')),
+              box: el('div', { class: 'card', style: 'display:grid;gap:12px' }),
+              count: el('span', { class: 'badge' }),
+              side: el('div', { class: 'card' }),
+            };
+            stage.wrap = el(
+              'div',
+              { class: 'wrap' },
+              el(
+                'div',
+                { class: 'card' },
+                el(
+                  'div',
+                  { class: 'row between' },
+                  el('h1', { text: 'Spin the Bottle' }),
+                  stage.count,
+                ),
+              ),
+              el('div', { class: 'card' }, el('div', { class: 'stage' }, stage.ring, stage.bottle)),
+              stage.box,
+              stage.side,
+            );
+            ZG.clear(ctx.root).append(stage.wrap);
+          }
+          stage.ring.replaceChildren(
+            ...ctx.slots.map((s, i) => {
+              const a = ((i * 360) / n - 90) * (Math.PI / 180);
+              const node = el('div', {
+                class: `seat c${s.color}${d.target === s.slot && d.phase !== 'idle' && d.phase !== 'spin' ? ' hit' : ''}`,
+                title: ZG.label(s),
+                text: s.slot.slice(1),
+              });
+              node.style.left = `${50 + Math.cos(a) * 42}%`;
+              node.style.top = `${50 + Math.sin(a) * 42}%`;
+              return node;
+            }),
+          );
+          stage.bottle.style.transform = `translate(-50%,-50%) rotate(${d.angle}deg)`;
+
+          const spin = () => {
+            const others = joined.filter((s) => s.slot !== ctx.slot);
+            if (!others.length) return ZG.toast('Butuh pemain lain yang online.');
+            const target = ZG.pick(others).slot;
+            let delta = posAngle(target) - (d.angle % 360);
+            delta = ((delta % 360) + 360) % 360;
+            ctx.update({
+              phase: 'spin',
+              by: ctx.slot,
+              target,
+              angle: d.angle + 1800 + delta,
+              spins: (d.spins || 0) + 1,
+              choice: '',
+              text: '',
+            });
+            clearTimeout(timer);
+            timer = setTimeout(() => ctx.update({ phase: 'pick' }), 3400);
+            return undefined;
+          };
+          const pickKind = (kind) =>
+            ctx.update({
+              phase: 'answer',
+              choice: kind,
+              text: ZG.pick(kind === 'truth' ? ZG.TRUTHS : ZG.DARES),
+            });
+          const tgt = ctx.slots.find((s) => s.slot === d.target);
+
+          stage.box.replaceChildren();
+          if (d.phase === 'idle') {
+            stage.box.append(
+              el('p', { class: 'status', text: 'Siapa pun boleh memutar botol.' }),
+              el(
+                'button',
+                { class: 'btn big primary', type: 'button', onclick: spin },
+                icon('rotate'),
+                'Putar botol',
+              ),
+            );
+          } else if (d.phase === 'spin') {
+            stage.box.append(el('p', { class: 'status', text: 'Botol berputar...' }));
+          } else if (d.phase === 'pick') {
+            stage.box.append(el('p', { class: 'big-text', text: `${ZG.label(tgt)} terpilih!` }));
+            if (d.target === ctx.slot)
+              stage.box.append(
+                el(
+                  'div',
+                  { class: 'row' },
+                  el(
+                    'button',
+                    { class: 'btn big primary', type: 'button', onclick: () => pickKind('truth') },
+                    'Truth',
+                  ),
+                  el(
+                    'button',
+                    { class: 'btn big', type: 'button', onclick: () => pickKind('dare') },
+                    'Dare',
+                  ),
+                ),
+              );
+            else
+              stage.box.append(
+                el('p', {
+                  class: 'muted',
+                  style: 'text-align:center',
+                  text: 'Menunggu pemain terpilih memilih Truth atau Dare.',
+                }),
+              );
+          } else {
+            stage.box.append(
+              el(
+                'span',
+                { class: 'badge', style: 'justify-self:center' },
+                `${d.choice === 'truth' ? 'TRUTH' : 'DARE'} untuk ${ZG.label(tgt)}`,
+              ),
+              el('p', { class: 'big-text', text: d.text }),
+            );
+            if (d.target === ctx.slot || ctx.isHost)
+              stage.box.append(
+                el(
+                  'button',
+                  {
+                    class: 'btn big primary',
+                    type: 'button',
+                    onclick: () => ctx.update({ phase: 'idle', text: '', choice: '' }),
+                  },
+                  icon('check'),
+                  'Selesai, putar lagi',
+                ),
+              );
+          }
+          stage.count.textContent = `Putaran ${d.spins || 0}`;
+          stage.side.replaceChildren(ZG.players(ctx));
+        },
+      });
+    </script>
+  </body>
+</html>

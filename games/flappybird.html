@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Flappy Bird - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="card">
+        <div class="row between">
+          <h1>Flappy Bird</h1>
+          <span class="badge"><i class="fa-solid fa-gamepad"></i> ARCADE</span>
+        </div>
+        <div class="hud" id="hud"></div>
+      </div>
+      <div class="card" style="display: grid; place-items: center">
+        <canvas id="cv" width="360" height="540" aria-label="Area permainan Flappy Bird"></canvas>
+      </div>
+      <p class="status" id="msg" role="status">Tekan Mulai.</p>
+      <div class="row">
+        <button class="btn big primary" id="start" type="button">
+          <i class="fa-solid fa-arrow-up"></i> Terbang
+        </button>
+      </div>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const store = {
+        get(k, d) {
+          try {
+            return JSON.parse(localStorage.getItem(`zerxs_${k}`)) ?? d;
+          } catch {
+            return d;
+          }
+        },
+        set(k, v) {
+          try {
+            localStorage.setItem(`zerxs_${k}`, JSON.stringify(v));
+          } catch {
+            /* penyimpanan dinonaktifkan */
+          }
+        },
+      };
+      function fit(canvas, w, h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      const cv = $('#cv');
+      const g = cv.getContext('2d');
+      const W = cv.width;
+      const H = cv.height;
+      let bird,
+        pipes,
+        score,
+        best = store.get('flappy_best', 0),
+        state = 'ready',
+        last = 0,
+        spawn = 0,
+        ground = 0;
+      $('#hud').innerHTML =
+        `<div class="card"><small>Skor</small><b id="sc">0</b></div><div class="card"><small>Rekor</small><b id="bs">${best}</b></div>`;
+      function reset() {
+        bird = { x: 90, y: H / 2, v: 0 };
+        pipes = [];
+        score = 0;
+        spawn = 0;
+        $('#sc').textContent = 0;
+      }
+      function flap() {
+        if (state === 'ready') {
+          state = 'play';
+          $('#msg').textContent = 'Ketuk / spasi untuk terbang.';
+        }
+        if (state === 'play') bird.v = -330;
+        else if (state === 'dead') {
+          reset();
+          state = 'ready';
+          $('#msg').textContent = 'Ketuk untuk mulai.';
+        }
+      }
+      addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.key === 'ArrowUp') {
+          flap();
+          e.preventDefault();
+        }
+      });
+      cv.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        flap();
+      });
+      $('#start').onclick = flap;
+      function die() {
+        state = 'dead';
+        if (score > best) {
+          best = score;
+          store.set('flappy_best', best);
+          $('#bs').textContent = best;
+        }
+        $('#msg').textContent = `Menabrak! Skor ${score}. Ketuk untuk ulang.`;
+      }
+      function update(dt) {
+        ground = (ground + 120 * dt) % 24;
+        if (state !== 'play') {
+          bird.y = H / 2 + Math.sin(performance.now() / 250) * 6;
+          return;
+        }
+        bird.v += 900 * dt;
+        bird.y += bird.v * dt;
+        spawn -= dt;
+        if (spawn <= 0) {
+          spawn = 1.55;
+          const gap = 130;
+          pipes.push({
+            x: W + 20,
+            top: 60 + Math.random() * (H - 120 - gap - 60),
+            gap,
+            passed: false,
+          });
+        }
+        pipes.forEach((p) => {
+          p.x -= 120 * dt;
+          if (!p.passed && p.x + 50 < bird.x) {
+            p.passed = true;
+            score += 1;
+            $('#sc').textContent = score;
+          }
+        });
+        pipes = pipes.filter((p) => p.x > -70);
+        const r = 13;
+        if (bird.y + r > H - 50 || bird.y - r < 0) return die();
+        for (const p of pipes)
+          if (
+            bird.x + r > p.x &&
+            bird.x - r < p.x + 50 &&
+            (bird.y - r < p.top || bird.y + r > p.top + p.gap)
+          )
+            return die();
+      }
+      function draw() {
+        g.fillStyle = '#ffe9e6';
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = '#fff';
+        for (let i = 0; i < 4; i += 1) {
+          g.beginPath();
+          g.arc(60 + i * 100, 90 + (i % 2) * 40, 22, 0, 7);
+          g.arc(85 + i * 100, 98 + (i % 2) * 40, 18, 0, 7);
+          g.fill();
+        }
+        pipes.forEach((p) => {
+          g.fillStyle = '#1fae8e';
+          g.strokeStyle = '#1b1b22';
+          g.lineWidth = 3;
+          g.fillRect(p.x, 0, 50, p.top);
+          g.strokeRect(p.x, -3, 50, p.top + 3);
+          g.fillRect(p.x, p.top + p.gap, 50, H);
+          g.strokeRect(p.x, p.top + p.gap, 50, H);
+        });
+        g.fillStyle = '#f5b301';
+        g.fillRect(0, H - 50, W, 50);
+        g.strokeStyle = '#1b1b22';
+        g.strokeRect(-2, H - 50, W + 4, 52);
+        g.fillStyle = '#b97a00';
+        for (let x = -ground; x < W; x += 24) g.fillRect(x, H - 50, 12, 8);
+        g.save();
+        g.translate(bird.x, bird.y);
+        g.rotate(Math.max(-0.5, Math.min(1, bird.v / 500)));
+        g.fillStyle = '#ff5a4f';
+        g.strokeStyle = '#1b1b22';
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.arc(0, 0, 14, 0, 7);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#fff';
+        g.beginPath();
+        g.arc(6, -4, 5, 0, 7);
+        g.fill();
+        g.fillStyle = '#1b1b22';
+        g.fillRect(7, -5, 3, 3);
+        g.fillStyle = '#f5b301';
+        g.beginPath();
+        g.moveTo(12, 0);
+        g.lineTo(22, 4);
+        g.lineTo(12, 7);
+        g.fill();
+        g.stroke();
+        g.restore();
+      }
+      function loop(t) {
+        const dt = Math.min(0.033, (t - last) / 1000);
+        last = t;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      reset();
+      requestAnimationFrame((t) => {
+        last = t;
+        loop(t);
+      });
+    </script>
+  </body>
+</html>

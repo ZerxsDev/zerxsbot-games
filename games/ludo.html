@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#fbfaf7" />
+    <title>Ludo - ZerxsBot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Audiowide&family=Poppins:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .boardwrap {
+        width: min(100%, 560px);
+        margin: 0 auto;
+      }
+      #cv {
+        width: 100%;
+        height: auto;
+        border: 3px solid var(--ink);
+        border-radius: 12px;
+        background: #fff;
+        touch-action: manipulation;
+        cursor: pointer;
+      }
+      .dice {
+        width: 64px;
+        height: 64px;
+        border: 3px solid var(--ink);
+        border-radius: 14px;
+        background: #fff;
+        display: grid;
+        place-items: center;
+        font:
+          400 30px Audiowide,
+          sans-serif;
+        box-shadow: 3px 3px 0 var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="shared.js"></script>
+    <script src="lib/ludo-logic.js"></script>
+    <script>
+      const COLORS = ['#ff5a4f', '#1fae8e', '#f5b301', '#1d7fd6'];
+      const LIGHT = ['#ffd9d5', '#cdeee5', '#fdeab0', '#cfe3f6'];
+      let canvas = null;
+      let current = null;
+      let busy = false;
+
+      function drawBoard(g, S, legal) {
+        const cs = canvas.width / 15;
+        g.clearRect(0, 0, canvas.width, canvas.height);
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        const rect = (c, r, w, h, fill) => {
+          g.fillStyle = fill;
+          g.fillRect(c * cs, r * cs, w * cs, h * cs);
+        };
+        rect(0, 0, 6, 6, LIGHT[0]);
+        rect(9, 0, 6, 6, LIGHT[1]);
+        rect(9, 9, 6, 6, LIGHT[2]);
+        rect(0, 9, 6, 6, LIGHT[3]);
+        g.strokeStyle = '#1b1b22';
+        g.lineWidth = 2;
+        for (const [c, r] of [
+          [0, 0],
+          [9, 0],
+          [9, 9],
+          [0, 9],
+        ])
+          g.strokeRect(c * cs + 1, r * cs + 1, 6 * cs - 2, 6 * cs - 2);
+        // petak jalur
+        g.lineWidth = 1;
+        Ludo.PATH.forEach(([c, r], i) => {
+          rect(c, r, 1, 1, '#fff');
+          const startOf = Ludo.START.indexOf(i);
+          if (startOf >= 0) rect(c, r, 1, 1, COLORS[startOf]);
+          g.strokeStyle = '#bdb8ab';
+          g.strokeRect(c * cs, r * cs, cs, cs);
+          if (Ludo.SAFE.has(i) && startOf < 0) {
+            g.fillStyle = '#62626d';
+            g.font = `${cs * 0.7}px sans-serif`;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText('*', c * cs + cs / 2, c * 0 + r * cs + cs / 2 + cs * 0.15);
+          }
+        });
+        Ludo.HOME.forEach((cells, ci) =>
+          cells.forEach(([c, r]) => {
+            rect(c, r, 1, 1, COLORS[ci]);
+            g.strokeStyle = '#1b1b22';
+            g.strokeRect(c * cs, r * cs, cs, cs);
+          }),
+        );
+        // pusat
+        const cx = 7.5 * cs;
+        const cy = 7.5 * cs;
+        [
+          [6, 6, 9, 6, 7.5, 7.5],
+          [9, 6, 9, 9, 7.5, 7.5],
+          [9, 9, 6, 9, 7.5, 7.5],
+          [6, 9, 6, 6, 7.5, 7.5],
+        ].forEach((t, i) => {
+          g.fillStyle = [COLORS[1], COLORS[2], COLORS[3], COLORS[0]][i];
+          g.beginPath();
+          g.moveTo(t[0] * cs, t[1] * cs);
+          g.lineTo(t[2] * cs, t[3] * cs);
+          g.lineTo(cx, cy);
+          g.closePath();
+          g.fill();
+        });
+        // tempat bidak di markas
+        Ludo.BASE.forEach((spots, ci) =>
+          spots.forEach(([c, r]) => {
+            g.fillStyle = '#fff';
+            g.beginPath();
+            g.arc((c + 0.5) * cs, (r + 0.5) * cs, cs * 0.5, 0, 7);
+            g.fill();
+            g.strokeStyle = COLORS[ci];
+            g.lineWidth = 3;
+            g.stroke();
+          }),
+        );
+        // bidak
+        const stack = {};
+        for (const slot of S.slots)
+          S.tokens[slot].forEach((step, ti) => {
+            const [c, r] = Ludo.cell(S.colorOf[slot], step, ti);
+            const key = `${c},${r}`;
+            stack[key] = (stack[key] || 0) + 1;
+            const off = (stack[key] - 1) * 5;
+            const x = (c + 0.5) * cs + off;
+            const y = (r + 0.5) * cs - off;
+            const canMove = legal.includes(ti) && slot === S.turn;
+            g.fillStyle = COLORS[S.colorOf[slot]];
+            g.beginPath();
+            g.arc(x, y, cs * 0.34, 0, 7);
+            g.fill();
+            g.lineWidth = canMove ? 4 : 2;
+            g.strokeStyle = canMove ? '#1b1b22' : '#fff';
+            g.stroke();
+            if (canMove) {
+              g.strokeStyle = '#1a5fa8';
+              g.lineWidth = 2;
+              g.beginPath();
+              g.arc(x, y, cs * 0.46, 0, 7);
+              g.stroke();
+            }
+            g.fillStyle = '#1b1b22';
+            g.font = `700 ${cs * 0.34}px Poppins, sans-serif`;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText(String(ti + 1), x, y + 1);
+          });
+      }
+
+      ZG.start({
+        game: 'ludo',
+        title: 'Ludo',
+        init: (room, slots) => ({ s: JSON.stringify(Ludo.create(slots.map((x) => x.slot))) }),
+        render(ctx) {
+          const { el, icon } = ZG;
+          const S = JSON.parse(ctx.data.s);
+          current = S;
+          const mine = S.turn === ctx.slot && !S.winner;
+          const legal = mine ? Ludo.legalTokens(S, ctx.slot) : [];
+          const apply = (fn) =>
+            ctx.tx('s', (cur) => {
+              if (cur === null) return null;
+              const st = JSON.parse(cur);
+              const out = fn(st);
+              return out === st ? undefined : JSON.stringify(out);
+            });
+          const rollDice = () => {
+            if (busy) return;
+            busy = true;
+            const v = 1 + Math.floor(Math.random() * 6);
+            apply((st) =>
+              st.turn === ctx.slot && st.phase === 'roll' ? Ludo.roll(st, ctx.slot, v) : st,
+            ).then(
+              () => {
+                busy = false;
+              },
+              () => {
+                busy = false;
+              },
+            );
+          };
+          const moveToken = (i) =>
+            apply((st) => (st.turn === ctx.slot ? Ludo.move(st, ctx.slot, i) : st));
+
+          if (!canvas) {
+            canvas = el('canvas', {
+              id: 'cv',
+              width: 600,
+              height: 600,
+              role: 'img',
+              'aria-label': 'Papan Ludo',
+            });
+            canvas.addEventListener('click', (e) => {
+              if (!current || current.turn !== ctx.slot || current.phase !== 'move') return;
+              const rc = canvas.getBoundingClientRect();
+              const cs = rc.width / 15;
+              const px = (e.clientX - rc.left) / cs;
+              const py = (e.clientY - rc.top) / cs;
+              const lg = Ludo.legalTokens(current, ctx.slot);
+              let best = -1;
+              let bd = 1.3;
+              for (const ti of lg) {
+                const [c, r] = Ludo.cell(
+                  current.colorOf[ctx.slot],
+                  current.tokens[ctx.slot][ti],
+                  ti,
+                );
+                const dist = Math.hypot(c + 0.5 - px, r + 0.5 - py);
+                if (dist < bd) {
+                  bd = dist;
+                  best = ti;
+                }
+              }
+              if (best >= 0) moveToken(best);
+            });
+          }
+          drawBoard(canvas.getContext('2d'), S, legal);
+          const cur = ctx.slots.find((s) => s.slot === S.turn);
+          const diceBtn = el(
+            'button',
+            {
+              class: 'btn big primary',
+              type: 'button',
+              disabled: !(mine && S.phase === 'roll'),
+              onclick: rollDice,
+            },
+            icon('dice'),
+            'Lempar dadu',
+          );
+          const tokenBtns =
+            legal.length > 1
+              ? el(
+                  'div',
+                  { class: 'row' },
+                  legal.map((i) =>
+                    el(
+                      'button',
+                      { class: 'btn', type: 'button', onclick: () => moveToken(i) },
+                      `Bidak ${i + 1}`,
+                    ),
+                  ),
+                )
+              : null;
+          ZG.clear(ctx.root).append(
+            el(
+              'div',
+              { class: 'wrap' },
+              el(
+                'div',
+                { class: 'card' },
+                el(
+                  'div',
+                  { class: 'row between' },
+                  el('h1', { text: 'Ludo' }),
+                  el('div', {
+                    class: 'dice',
+                    'aria-label': `Dadu ${S.dice || 0}`,
+                    text: S.dice || '-',
+                  }),
+                ),
+                el('p', {
+                  class: 'status',
+                  role: 'status',
+                  text: S.winner
+                    ? S.log
+                    : `${mine ? 'Giliranmu - ' : `Giliran ${ZG.label(cur)} - `}${S.log}`,
+                }),
+              ),
+              el('div', { class: 'boardwrap' }, canvas),
+              el('div', { class: 'row' }, diceBtn),
+              tokenBtns,
+              el(
+                'div',
+                { class: 'card' },
+                ZG.players(ctx),
+                el('p', {
+                  class: 'muted',
+                  text: 'Keluar markas butuh angka 6. Angka 6 memberi giliran tambahan. Petak berwarna dan bintang aman dari makan.',
+                }),
+              ),
+            ),
+          );
+          if (mine && S.phase === 'move' && legal.length === 1)
+            setTimeout(() => {
+              if (current === S) moveToken(legal[0]);
+            }, 700);
+        },
+      });
+    </script>
+  </body>
+</html>
